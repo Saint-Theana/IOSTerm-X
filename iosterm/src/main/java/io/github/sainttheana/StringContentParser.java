@@ -16,112 +16,66 @@
 
  Please contact Saint-Theana by email the.winter.will.come@gmail.com if you need
  additional information or have any questions
-*/
+ */
 package io.github.sainttheana;
 
-import com.googlecode.lanterna.TerminalTextUtils;
 import java.util.ArrayList;
 import java.util.List;
 
-public class StringContentParser
-{
-	private String string;
+/** Wrap a logical line by terminal cells. Only SGR styling can reach the renderer. */
+public class StringContentParser {
+    private final String text;
+    private final int width;
 
-	private int lineSize;
+    public StringContentParser(String text, int lineSize) {
+        this.text = text;
+        this.width = Math.max(1, lineSize);
+    }
 
-	private String currentLine="";
-
-	private int currenLinetSize;
-
-	private List<String> content=new ArrayList<String>();
-
-	//把一行字符串根据行宽拆成多行
-	public StringContentParser(String string, int lineSize)
-	{
-		this.string = string;
-		this.lineSize = lineSize;
-	}
-
-	public List<String> parse()
-	{
-		if(string.length()==0){
-			ArrayList<String> a= new ArrayList<String>();
-			a.add("");
-			return a;
-		}
-		//System.err.println(string);
-		char[] array=string.toCharArray();
-		for (int i=0;i < array.length;i++)
-		{
-			//System.err.println("i " + i);
-			char character=array[i];
-			int displaySizeOfCharacter=0;
-			//System.err.println(character);
-			boolean characterVisible=true;
-			if (character == 0x1b)//esc ansi控制字符，这玩意不显示在终端里
-			{
-				int length=TerminalTextUtils.getANSIControlSequenceLength(string, i);
-				//把这个字符拼进去然后还要把对应长度的控制字符写进去并且忽略长度
-				//System.err.println(length);
-				//currentLine+=character;
-				int end=i + length;
-				for (int i1=i;i1 < end;i1++)
-				{
-					//System.err.println("i1 " + i1);
-					currentLine += array[i1];
-				}
-				i += length - 1;
-				characterVisible = false;
-			}
-			else if (TerminalTextUtils.isCharCJK(character))//占用两个字符宽度
-			{
-				displaySizeOfCharacter = 2;
-			}
-			else//一个字符宽度
-			{
-				displaySizeOfCharacter = 1;
-			}
-			if (characterVisible)
-			{
-				if (currenLinetSize + displaySizeOfCharacter > lineSize)
-				{
-					//如果把当前的字符拼进去那么会超出长度，理论上当前的是占用两个宽度才会出现
-					//所以先把当前的字符串写入，然后当前字符当做下一个字符串的开头
-					content.add(currentLine);
-					currentLine = "" + character;
-					currenLinetSize = displaySizeOfCharacter;
-				}
-				else if (currenLinetSize + displaySizeOfCharacter == lineSize)
-				{
-					//刚刚好是一行所以直接写入
-					currentLine += character;
-					content.add(currentLine);
-					currentLine = "";
-					currenLinetSize = 0;
-				}
-				else
-				{
-					//还没到一行的宽度所以不写入
-					currentLine += character;
-					currenLinetSize += displaySizeOfCharacter;
-				}
-			}
-			if (i == array.length - 1)
-			{
-				//到末尾了，也就是最后一个
-				if (!currentLine.isEmpty())
-				{
-					content.add(currentLine);
-				}
-			}
-		}
-//		for(String g:content){
-//			System.err.println(g);
-//		}
-		return content;
-	}
-
-
-
-
+    public List<String> parse() {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        StringBuilder style = new StringBuilder();
+        int used = 0;
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            if (cp == 27) {
+                int end = StringUtil.escapeEnd(text, i);
+                if (end - i <= 96 && text.startsWith("\033[", i) && text.charAt(end-1) == 'm') {
+                    String sgr = text.substring(i, end);
+                    if (sgr.equals("\033[m")) sgr = "\033[0m";
+                    if (sgr.equals("\033[0m")) style.setLength(0);
+                    else if (style.length() + sgr.length() <= 256) style.append(sgr);
+                    line.append(sgr);
+                }
+                i = end;
+                continue;
+            }
+            i += Character.charCount(cp);
+            if (cp == '\n') {
+                lines.add(line.toString());
+                line.setLength(0);
+                line.append(style);
+                used = 0;
+                continue;
+            }
+            int count = cp == '\t' ? 4 : 1;
+            if (cp == '\t') cp = ' ';
+            int cells = StringUtil.width(cp);
+            if (cells == 0) continue;
+            if (cells > width) { cp = '?'; cells = 1; }
+            for (int j = 0; j < count; j++) {
+                if (used + cells > width) {
+                    lines.add(line.toString());
+                    line.setLength(0);
+                    line.append(style);
+                    used = 0;
+                }
+                line.appendCodePoint(cp);
+                used += cells;
+            }
+        }
+        lines.add(line.toString());
+        return lines;
+    }
 }

@@ -16,165 +16,72 @@
 
  Please contact Saint-Theana by email the.winter.will.come@gmail.com if you need
  additional information or have any questions
-*/
+ */
 package io.github.sainttheana;
+
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
-import java.util.Locale;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
 
-public class TerminalPrintStream extends PrintStream
-{
+/** Uses PrintStream's normal formatting and never delegates back to System.out. */
+public class TerminalPrintStream extends PrintStream {
+    public TerminalPrintStream(FrameTerminalScreen screen) { super(new Sink(screen)); }
 
-	private FrameTerminalScreen screen;
-	
-	public TerminalPrintStream(FrameTerminalScreen screen)
-	{
-		super(System.out);
-		this.screen=screen;
-	}
+    private static final class Sink extends OutputStream {
+        private final FrameTerminalScreen screen;
+        private final CharsetDecoder decoder = Charset.defaultCharset().newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
+        private final ByteBuffer bytes = ByteBuffer.allocate(8192);
+        private final CharBuffer chars = CharBuffer.allocate(8192);
 
-	@Override
-	public void write(byte[] b) throws IOException
-	{
-		screen.print(new String(b));
-	}
+        Sink(FrameTerminalScreen screen) { this.screen = screen; }
 
-	@Override
-	public void write(byte[] buf, int off, int len)
-	{
-		screen.print(new String(buf, off, len));
-	}
+        @Override public void write(int b) throws IOException {
+            bytes.put((byte) b);
+            decode(false);
+        }
 
-	@Override
-	public void print(Object obj)
-	{
-		screen.print(obj.toString());
-	}
+        @Override public void write(byte[] b, int off, int len) throws IOException {
+            if (off < 0 || len < 0 || off > b.length - len) throw new IndexOutOfBoundsException();
+            while (len > 0) {
+                int n = Math.min(len, bytes.remaining());
+                bytes.put(b, off, n);
+                off += n;
+                len -= n;
+                decode(false);
+            }
+        }
 
-	@Override
-	public void print(char c)
-	{
-		screen.print(c+"");
-	}
+        private void decode(boolean end) throws IOException {
+            bytes.flip();
+            CoderResult result;
+            do {
+                result = decoder.decode(bytes, chars, end);
+                if (result.isError()) result.throwException();
+                emit();
+            } while (result.isOverflow());
+            bytes.compact(); // retain just the unfinished multibyte character
+            if (!bytes.hasRemaining()) throw new IOException("Terminal decoder made no progress");
+        }
 
-	@Override
-	public void print(double d)
-	{
-		screen.print(d+"");
-	}
+        private void emit() {
+            if (chars.position() == 0) return;
+            chars.flip();
+            screen.print(chars.toString());
+            chars.clear();
+        }
 
-	@Override
-	public void print(boolean b)
-	{
-		screen.print(b+"");
-	}
-
-	@Override
-	public void print(String s)
-	{
-		screen.print(s+"");
-	}
-
-	@Override
-	public void println(Object x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println(int x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void print(float f)
-	{
-		screen.print(f+"");
-	}
-
-	@Override
-	public void print(int i)
-	{
-		screen.print(i+"");
-	}
-
-	@Override
-	public void println(String x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println(float x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println(boolean x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println(char x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println(long x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public PrintStream printf(Locale l, String format, Object[] args)
-	{
-		screen.print(String.format(l,format,args));
-		return this;
-		//return super.printf(l, format, args);
-	}
-//
-	@Override
-	public void print(long l)
-	{
-		screen.print(l+"");
-	}
-
-	@Override
-	public void println(double x)
-	{
-		screen.println(x+"");
-	}
-
-	@Override
-	public void println()
-	{
-		screen.println("");
-	}
-
-	@Override
-	public void println(char[] x)
-	{
-		screen.println(new String(x));
-	}
-
-	@Override
-	public void print(char[] s)
-	{
-		screen.print(new String(s));
-	}
-
-	@Override
-	public PrintStream printf(String format, Object[] args)
-	{
-		screen.print(String.format(format,args));
-		return this;
-	}
-
-
-
-
-};
+        @Override public void close() throws IOException {
+            decode(true);
+            while (decoder.flush(chars).isOverflow()) emit();
+            emit();
+        }
+    }
+}

@@ -2,100 +2,47 @@
 [![](https://jitpack.io/v/Saint-Theana/IOSTerm-X.svg)](https://jitpack.io/#Saint-Theana/IOSTerm-X)
 ![gif](https://raw.githubusercontent.com/Saint-Theana/IOSTerm-X/master/xxx.gif)
 
-# An I/O seperated terminal Text-Gui interface based on [lanterna](https://github.com/mabe02/lanterna)
+A terminal for editing commands while background output continues, built on [Lanterna](https://github.com/mabe02/lanterna).
 
-To add this library:
-[jitpack](https://jitpack.io/#Saint-Theana/IOSTerm-X)
-```groovy
-lallprojects {
-	repositories {
-		...
-		maven { url 'https://jitpack.io' }
-	}
-}
-	
-dependencies {
-	implementation 'com.github.Saint-Theana:IOSTerm-X:1.0.25'
-}
+## Build and run
+
+Use JDK 8 or 17 with the included Gradle wrapper. On Windows use `gradlew.bat` in place of `sh gradlew`.
+
+```sh
+sh gradlew :iosterm:build :app:jar
+java -jar app/build/libs/output-0.1.0.jar
 ```
 
-# implemented feature:
- - [x] 1.Chiness Japeness Korean character length adapt.
- - [x] 2.Auto word wrapping.
- - [x] 3.Page scroll up/down
- - [x] 4.Resize auto adapt.
- - [x] 5.Input visibility control.
- - [x] 6.Input history.
- - [ ] 7.Page up/down.
+Try `help`, `burst` (10,000 lines), `mask` (wait for the prompt, then enter dummy text) and `exit`.
+The demo saves visible commands in `.iosterm-demo.history`. For a Linux PTY smoke test run
+`python3 tests/linux-pty.py` after building.
 
-# How to use
+## Library
 
-## 1: start the Terminal
+Use the local `:iosterm` project or its JAR and Lanterna 3.1.5 for this revision.
+Published JitPack versions refer to upstream releases.
+
 ```java
-BasicTerminal terminal = new BasicTerminal();
-//you can decide if terminal overrides System.out/System.err by using
-terminal.setOverrideStandardErr(true);
-terminal.setOverrideStandardOut(true);
-//these are disabled by default.
-//important: if you chose not to enable overriding System.err,standard err will mess up the terminal.so you must seperate it by using "java ..... -jar xxxx.jar 2>err.log"
-//if you chose to enable overriding System.err,when your app or terminal crashed while terminal is starting,you might not be able to recieve any infomation.
-terminal.process();
-```
-## After that,a text gui interface will start.
-## remember,do not use gradle run to test it,do not ask why,try it and you will get why.
-
-
-## 2: how to write message to the terminal?
-```java
-//if terminal overrides System.out and System.err
-System.out.print("Hello world.");
-System.out.printn("Hello world.");
-System.err.print("Hello world.");
-System.err.printn("Hello world.");
-//if not
-terminal.out.print("hello world");
-terminal.out.println("hello world");
-```
-
-## 3: how to read input manually?
-```java
-//method 1: use the Scanner.
-//notice:this does not behave like standard input,scanner will read all current input line even before you called new Scanner(System.in);
-Scanner s=new Scanner(System.in);
-System.out.println(s.nextLine());
-
-//method 2: use the InputDistributor
-//reading input in multi thread at the same time will be conflictive
-//if you indeed are doing so,InputDistributor.is recommended
-//start InputDistributor thread.
-new InputDistributor.start()
-//create an inputreader and register it.
-InputDistributor.registerHighPriority(new InputDistributor.InputReader(){
-    @Override public void read(String input){
-        
+try (BasicTerminal terminal = new BasicTerminal()) {
+    terminal.setOverrideStandardIn(true);
+    terminal.setOverrideStandardOut(true);
+    terminal.setOverrideStandardErr(true);
+    terminal.process();
+    java.util.Scanner scanner = new java.util.Scanner(System.in);
+    while (scanner.hasNextLine()) {
+        String line = scanner.nextLine();
+        if ("exit".equals(line)) break;
+        terminal.out.println("Received " + line.length() + " characters");
     }
-});
-//InputDistributor will call only one InputReader with highest priority.
-//if you want an inputreader to always be called.
-//InputDistributor.registerAlways()
-//InputDistributor.unregister() to unregister readers.
-//it's basically still based on Scanner,but using Scanner in one thread will be safe.
+}
 ```
 
-## 4: how do I scroll the output?
-```
-first you need to type "ctrl + b" to enter browse mode.
-and then use up/down
-how to exit browse mode?type "ctrl + b" again or type esc.
-and if you wanna make terminal stop updating,type "ctrl + f",type agin to exit,same with esc.
-```
-
-## 5: anything else?
-```java
-//password input mode
-terminal.enableInputVisibility();
-terminal.disableInputVisibility();
-```
+- Standard stream overrides are off by default. Use `terminal.getInputStream()` before accepting input to read directly, or set the overrides before calling `process()`.
+- Use one consumer per stream. For priority callbacks, register handlers and start `new InputDistributor(terminal.getInputStream()).start()`. The registry is shared across instances. Unregister handlers when finished.
+- Use `disableInputVisibility()` before requesting private input and `enableInputVisibility()` after reading it. The application still receives the line. The terminal omits it from history and skips permanent observers when using its own input stream.
+- `new BasicTerminal()` saves the last 100 visible nonblank commands in `.history`. Use `new BasicTerminal((java.io.File) null)` to disable persistence.
+- In browse mode (Ctrl+B), use arrows and Page Up/Down. Ctrl+F freezes output. Esc leaves the active mode. Outside browse mode the arrows recall commands and restore the current draft.
+- Output is asynchronous. `FrameTerminalScreen.awaitRefresh(timeoutMillis)` lets tests wait for a particular update. Use `getLastFailure()` to inspect errors and `close()` or `destroy()` when done.
 
 ## License
 ```

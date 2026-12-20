@@ -18,86 +18,47 @@
  additional information or have any questions
  */
 package io.github.sainttheana;
-import java.util.List;
+
 import java.util.ArrayList;
+import java.util.List;
 
-public class Text
-{
-    public Text(int maxContentSize){
-        contents = new LimitedList<String>(maxContentSize);
-    }
-
-    private int currentIndex = 0;
+/** A bounded history of complete logical lines, independent of screen width. */
+public class Text {
+    private int currentIndex;
     private LimitedList<String> contents;
 
+    public Text(int maxContentSize) { contents = new LimitedList<>(maxContentSize); }
+
     public void setMaxContentSize(int size) {
-        // 重新创建 LimitedList 并复制现有内容
-        LimitedList<String> newContents = new LimitedList<String>(size);
-        for (int i = 0; i < contents.size(); i++) {
-            newContents.add(contents.get(i));
-        }
-        contents = newContents;
+        LimitedList<String> next = new LimitedList<>(size);
+        for (int i = Math.max(0, contents.size() - size); i < contents.size(); i++) next.add(contents.get(i));
+        contents = next;
+        setCurrentIndex(currentIndex);
     }
 
-    public void setCurrentIndex(int currentIndex)
-    {
-        this.currentIndex = currentIndex;
+    public void setCurrentIndex(int index) {
+        currentIndex = Math.max(0, Math.min(index, contents.size() - 1));
     }
 
-    public int getCurrentIndex()
-    {
-        return currentIndex;
+    public int getCurrentIndex() { return currentIndex; }
+    public int getSize() { return contents.size(); }
+    public String getLastLine() { return getSize() == 0 ? "" : contents.get(getSize() - 1); }
+    public void appendLine(String line) { contents.add(line); }
+    public void setLast(String line) {
+        if (contents.size() == 0) contents.add(line);
+        else contents.set(contents.size() - 1, line);
     }
 
-    public String getLastLine()
-    {
-        if(contents.size() == 0){
-            return "";
-        }
-        return contents.get(contents.size() - 1);
+    public List<String> getLastLines(int count) {
+        int n = Math.max(0, Math.min(count, getSize()));
+        return getLines(getSize() - n, n);
     }
 
-    public List<String> getLastLines(int count)
-    {
-        List<String> t = new ArrayList<String>();
-        int size = contents.size();
-        int firstLine = 0;
-        for(int i = 0; i <= count; i++){
-            if(size - 1 - i < 0){
-                break;
-            }
-            t.add(0, contents.get(size - 1 - i));
-            firstLine = size - 1 - i;
-        }
-        currentIndex = firstLine;
-        return t;
-    }
-
-    public void setLast(String string)
-    {
-        contents.set(contents.size() - 1, string);
-    }
-
-    public void appendLine(String line){
-        contents.add(line);
-    }
-
-    public List<String> getLines(int start, int count){
-        if(start >= contents.size()){
-            start = contents.size() - 1;
-        }
-        List<String> t = new ArrayList<String>();
-        for(int i = 0; i < count; i++){
-            if(start + i >= contents.size()){
-                break;
-            }
-            t.add(contents.get(start + i));
-        }
-        currentIndex = start;
-        return t;
-    }
-
-    public int getSize(){
-        return contents.size();
+    public List<String> getLines(int start, int count) {
+        setCurrentIndex(start);
+        int n = Math.max(0, Math.min(count, getSize() - currentIndex));
+        List<String> result = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) result.add(contents.get(currentIndex + i));
+        return result;
     }
 }

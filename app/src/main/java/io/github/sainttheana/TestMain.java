@@ -1,87 +1,47 @@
 package io.github.sainttheana;
-import java.util.Scanner;
 
-public class TestMain
-{
-
-	private static BasicTerminal terminal;
-
-	//private static TestMain.MyInputReader inputReader;
-
-
-
-	private static char esc = 0x1b;
-	
-    public static void main(String[] args) throws Exception{
-		//inputReader=new MyInputReader();
-		terminal = new BasicTerminal();
-		
-		terminal.setCursorText("root@computer " + esc + "[32;m~" + esc + "[0m# ");
-		terminal.setMaxContentSize(5000);
-		terminal.setOverrideStandardErr(true);
-		terminal.setOverrideStandardOut(true);
-		terminal.setOverrideStandardIn(true);
-		terminal.process();
-		terminal.out.println("hello world");
-		terminal.out.println("hello IOSTerm-X");
-		new InputDistributor().start();
-		System.out.println("输入帐号");
-		InputDistributor.registerHighPriority(new InputDistributor.InputReader(){
-				@Override
-				public void read(String string)
-				{
-					System.out.println("读取到的帐号是 "+string);
-					System.out.println("输入密码");
-					terminal.disableInputVisibility();
-					InputDistributor.unregister(this);
-					InputDistributor.registerHighPriority(new InputDistributor.InputReader(){
-							@Override
-							public void read(String string)
-							{
-								terminal.enableInputVisibility();
-								System.out.println("读取到的密码是 "+string);
-								InputDistributor.unregister(this);
-							}
-						});
-				}
-		});
-		
-		/*new Thread(new Runnable(){
-
-				@Override
-				public void run()
-				{
-					int i=0;
-					while (true){
-						try
-						{
-							//Thread.currentThread().sleep(1);
-							System.out.println(i++);
-						}
-						catch (Exception e)
-						{
-							e.printStackTrace();
-						}
-					}
-					// TODO: Implement this method
-				}
-				
-			
-		}).start();*/
-		
+/** Interactive demo. No commands are passed to the system shell. */
+public class TestMain {
+    public static void main(String[] args) throws Exception {
+        try (BasicTerminal terminal = new BasicTerminal(new java.io.File(".iosterm-demo.history"))) {
+            terminal.setCursorText("root@computer \033[32m~\033[0m# ");
+            terminal.setMaxContentSize(5000);
+            terminal.setOverrideStandardErr(true);
+            terminal.setOverrideStandardOut(true);
+            terminal.setOverrideStandardIn(true);
+            terminal.process();
+            InputDistributor.InputReader handler = new InputDistributor.InputReader() {
+                private boolean masked;
+                @Override public void read(String text) {
+                    if (masked) {
+                        masked = false;
+                        terminal.enableInputVisibility();
+                        terminal.out.println("Hidden input received. 已收到隐藏输入。");
+                    } else if ("exit".equals(text)) {
+                        InputDistributor.unregister(this);
+                        terminal.destroy();
+                    } else if ("burst".equals(text)) {
+                        for (int i = 1; i <= 10000; i++) terminal.out.println("log-" + i);
+                    } else if ("mask".equals(text)) {
+                        masked = true;
+                        terminal.disableInputVisibility();
+                        terminal.out.println("Hidden input ready. 请输入一行测试文字。");
+                    } else if ("help".equals(text)) {
+                        terminal.out.println("burst 刷屏  mask 隐藏下一行  exit 退出");
+                        terminal.out.println("Ctrl+B 浏览  PgUp/PgDn 翻页  Ctrl+F 冻结  Esc 返回");
+                    }
+                }
+            };
+            InputDistributor.registerHighPriority(handler);
+            try {
+                terminal.out.println("IOSTerm-X demo | help | burst | mask | exit");
+                InputDistributor distributor = new InputDistributor(terminal.getInputStream());
+                distributor.start();
+                distributor.join();
+            } finally {
+                InputDistributor.unregister(handler);
+            }
+            if (terminal.getLastFailure() != null) throw terminal.getLastFailure();
+        }
     }
-	
-	
-	
-//	private static class MyInputReader implements BasicTerminal.InputReader
-//	{
-//		@Override
-//		public void read(String input)
-//		{
-//			//System.out.println("read input!"+input);
-//			
-//		}
-//	}
-
-
 }

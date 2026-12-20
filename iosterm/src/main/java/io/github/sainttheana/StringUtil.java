@@ -16,50 +16,48 @@
 
  Please contact Saint-Theana by email the.winter.will.come@gmail.com if you need
  additional information or have any questions
-*/
+ */
 package io.github.sainttheana;
 
 import com.googlecode.lanterna.TerminalTextUtils;
 
-public class StringUtil
-{
-	
+public class StringUtil {
+    static int width(int cp) {
+        if (cp == '\t') return 4;
+        if (Character.isISOControl(cp)) return 0;
+        return cp > Character.MAX_VALUE || TerminalTextUtils.isCharDoubleWidth((char) cp) ? 2 : 1;
+    }
 
+    // Always consume at least ESC. A partial CSI can be completed on a later print().
+    static int escapeEnd(String s, int start) {
+        int i = start + 1;
+        if (i == s.length()) return i;
+        char kind = s.charAt(i);
+        if (kind == '[') {
+            for (i++; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c >= '@' && c <= '~') return i + 1;
+                if (c < ' ' || c > '?') break;
+            }
+        } else if (kind == ']') {
+            for (i++; i < s.length(); i++) {
+                if (s.charAt(i) == '\007') return i + 1;
+                if (s.startsWith("\033\\", i)) return i + 2;
+            }
+        }
+        return i;
+    }
 
-	public static int getDisplaySizeOfANSIString(String string)
-	{
-		char[] array=string.toCharArray();
-		int totalSize=0;
-		for (int i=0;i < array.length;i++)
-		{
-			//System.err.println("i "+i);
-			char character=array[i];
-			int displaySizeOfCharacter=0;
-			//System.err.println(character);
-			if (character == 0x1b)//esc ansi控制字符，这玩意不显示在终端里
-			{
-				int length=TerminalTextUtils.getANSIControlSequenceLength(string,i);
-				//把这个字符拼进去然后还要把对应长度的控制字符写进去并且忽略长度
-				//System.err.println(length);
-				//currentLine+=character;
-				int end=i + length;
-				for(int i1=i;i1<end;i1++){
-					//System.err.println("i1 " + i1);
-					
-				}
-				i+=length-1;
-				continue;
-			}
-			else if (TerminalTextUtils.isCharCJK(character))//占用两个字符宽度
-			{
-				displaySizeOfCharacter = 2;
-			}
-			else//一个字符宽度
-			{
-				displaySizeOfCharacter = 1;
-			}
-			totalSize+=displaySizeOfCharacter;
-		}
-		return totalSize;
-	}
+    public static int getDisplaySizeOfANSIString(String s) {
+        int size = 0;
+        for (int i = 0; i < s.length();) {
+            int cp = s.codePointAt(i);
+            if (cp == 27) i = escapeEnd(s, i);
+            else {
+                size += width(cp);
+                i += Character.charCount(cp);
+            }
+        }
+        return size;
+    }
 }

@@ -1,46 +1,54 @@
 package io.github.sainttheana;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 
+/** Fixed size history with constant-time append and indexed reads. */
 public class LimitedList<E> {
-    private List<E> delegate;
-    private int maxSize = 0;
+    private final Object[] data;
+    private int head;
+    private int size;
 
     public LimitedList(int maxSize) {
-        this.maxSize = maxSize;
-        delegate = new ArrayList<>(maxSize + 1);
+        if (maxSize < 0) throw new IllegalArgumentException("Negative capacity");
+        data = new Object[maxSize];
     }
 
-    public boolean add(E e) {
-        if (e == null || maxSize == 0) {
-            return true;
-        }
-        delegate.add(e);
-        if (delegate.size() > maxSize) {
-            delegate.remove(0);
-        }
+    // Preserve the legacy return value: true means the element was ignored.
+    public boolean add(E value) {
+        if (value == null || data.length == 0) return true;
+        data[(head + size) % data.length] = value;
+        if (size == data.length) head = (head + 1) % data.length;
+        else size++;
         return false;
     }
-	
-	public E set(int index,E obj) {
-        return delegate.set(index,obj);
+
+    private int slot(int index) {
+        if (index < 0 || index >= size) throw new IndexOutOfBoundsException("Index " + index);
+        return (head + index) % data.length;
+    }
+
+    @SuppressWarnings("unchecked")
+    public E get(int index) { return (E) data[slot(index)]; }
+
+    public E set(int index, E value) {
+        E old = get(index);
+        data[slot(index)] = value;
+        return old;
     }
 
     public E remove(int index) {
-        return delegate.remove(index);
+        E old = get(index);
+        if (index == 0) {
+            data[head] = null;
+            head = (head + 1) % data.length;
+        } else {
+            for (int i = index; i + 1 < size; i++) data[slot(i)] = data[slot(i+1)];
+            data[slot(size-1)] = null;
+        }
+        size--;
+        return old;
     }
 
-    public E get(int index) {
-            return delegate.get(index);
-    }
-
-    public int size() {
-        return delegate.size();
-    }
-	
-	public void clear(){
-		delegate.clear();
-	}
+    public int size() { return size; }
+    public void clear() { Arrays.fill(data, null); head = size = 0; }
 }
-

@@ -1,43 +1,26 @@
-apply plugin: 'java'
 apply plugin: 'eclipse'
 apply plugin: 'application'
 
-mainClassName = 'io.github.sainttheana.TestMain'
-
-jar {
-    archiveBaseName = 'output'
-    archiveVersion =  '0.1.0'
-	manifest {
-        attributes(
-            //'Class-Path': configurations.compile.collect { it.getName() }.join(' '),
-            'Main-Class': 'io.github.sainttheana.TestMain'
-        )
-    }
-	dependsOn configurations.runtimeClasspath
-	from {
-        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
-    } {
-        exclude "META-INF/*.SF"
-        exclude "META-INF/*.DSA"
-        exclude "META-INF/*.RSA"
-    }
+application {
+    mainClass = 'io.github.sainttheana.TestMain'
 }
-
-run{
-    standardInput = System.in
-}
-
-tasks.withType(Jar.class).configureEach {
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-}
-
 
 dependencies {
-	implementation 'com.googlecode.lanterna:lanterna:3.1.5'
-	implementation project(':iosterm')
+    implementation project(':iosterm')
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 }
 
+jar {
+    archiveBaseName = 'output'
+    archiveVersion = '0.1.0'
+    manifest { attributes 'Main-Class': application.mainClass.get() }
+    dependsOn configurations.runtimeClasspath
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    }
+}
 
-
-
+run { standardInput = System.in }
